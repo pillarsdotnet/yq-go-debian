@@ -1,0 +1,8 @@
+version=4
+# NOTIFICATION, and fetching too, but NOT verification - see
+# debian/orig-source.sh. uscan cannot read upstream's checksum file, which
+# carries 31 hashes per line with the column order in a separate asset. Use
+# "uscan --report" to learn there is a new version.
+opts="filenamemangle=s%.*/v?([\d.]+)/yq_linux_amd64\.tar\.gz%yq-go-$1.tar.gz%" \
+  https://github.com/mikefarah/yq/releases \
+  (?:.*?/)?v?([\d.]+)/yq_linux_amd64\.tar\.gz debian uupdate

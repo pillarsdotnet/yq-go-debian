@@ -1,0 +1,88 @@
+#!/usr/bin/make -f
+#
+# A binary repack. yq is Go, and the published binary is statically linked, so
+# this packages that rather than rebuilding it.
+#
+# SIMPLER THAN THE OTHER REPACKS IN THIS ESTATE IN ONE RESPECT: upstream ships
+# its own manual page, written in the source tree and rendered with pandoc -
+# 20,938 lines of it - inside the same tarball as the binary. So unlike ruff,
+# jujutsu and uv there is no help2man step here, and no Build-Depends on it.
+# An upstream-authored page beats a generated one; the generator exists for
+# upstreams that ship nothing.
+#
+# UPSTREAM'S CHECKSUM FILE IS AN UNUSUAL SHAPE, and this is the fourth distinct
+# one across this estate's packaging. "checksums" carries 31 hashes per file on
+# one line - CRC32, MD4, MD5, SHA1, TIGER, TTH, BTIH, ED2K, AICH, WHIRLPOOL and
+# on through BLAKE2B - and the column order lives in a SEPARATE asset,
+# "checksums_hashes_order". So "sha256sum --check" cannot read it at all, and
+# the SHA-256 column has to be located rather than assumed. Today it is the
+# 18th hash, hence field 19, but debian/orig-source.sh derives that from the
+# order file instead of hardcoding it, which is what upstream's own
+# extract-checksum.sh does too.
+#
+# debian/upstream/checksums therefore holds upstream's SHA-256 for the tarball,
+# extracted into the ordinary format, and debian/upstream/binary-sha256 holds
+# the binary's own sum so the build has something to check after dpkg-source
+# has unpacked the orig.
+
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	sha256sum --check --strict debian/upstream/binary-sha256
+	mkdir -p debian/staged
+	# Installed as "yq": upstream names the artifact for its target triple,
+	# which is not a command anybody wants to type.
+	install -m 0755 yq_linux_amd64 debian/staged/yq
+	for shell in bash zsh fish; do \
+	    ./debian/staged/yq shell-completion $$shell \
+	        > debian/staged/yq.$$shell; \
+	done
+	# UPSTREAM'S MANUAL PAGE IS REPAIRED BEFORE INSTALLING IT: 2,279 broken
+	# font requests that make every code example render as prose, and a NAME
+	# section whatis(1) cannot parse, so "apropos yq" finds nothing. See
+	# debian/fix-manpage.sh, which also explains why it is a script and not
+	# a line here.
+	./debian/fix-manpage.sh yq.1 debian/staged/yq.1
+
+override_dh_auto_install:
+	install -D -m 0755 debian/staged/yq debian/yq-go/usr/bin/yq
+	# Upstream's own page, repaired in the build step above.
+	install -D -m 0644 debian/staged/yq.1 \
+	    debian/yq-go/usr/share/man/man1/yq.1
+	install -D -m 0644 debian/staged/yq.bash \
+	    debian/yq-go/usr/share/bash-completion/completions/yq
+	install -D -m 0644 debian/staged/yq.zsh \
+	    debian/yq-go/usr/share/zsh/vendor-completions/_yq
+	install -D -m 0644 debian/staged/yq.fish \
+	    debian/yq-go/usr/share/fish/vendor_completions.d/yq.fish
+
+override_dh_auto_test:
+	./debian/staged/yq --version
+	# And that it processes a document, rather than only printing a version.
+	# This also pins the thing that makes the package name matter: the
+	# expression syntax below is mikefarah's, and Kislyuk's yq - the "yq" of
+	# the Ubuntu archive - would not read it.
+	printf 'a:\n  b: 1\n  c: two\n' > debian/staged/selftest.yaml
+	test "$$(./debian/staged/yq '.a.c' debian/staged/selftest.yaml)" = "two" \
+	    || { echo "yq did not evaluate a basic expression" >&2; exit 1; }
+	# Round-trip through JSON, which exercises both the reader and writer.
+	test "$$(./debian/staged/yq -o json -I0 '.a' debian/staged/selftest.yaml)" \
+	    = '{"b":1,"c":"two"}' \
+	    || { echo "yq did not round-trip YAML to JSON" >&2; exit 1; }
+
+override_dh_auto_clean:
+	dh_auto_clean
+	$(RM) -r debian/staged
+
+# Statically linked: nothing dynamic to scan, and leaving this on would leave
+# ${shlibs:Depends} unresolved and emit an empty Depends field.
+override_dh_shlibdeps:
+
+# Upstream ships it stripped already - measured, "file" reports "stripped".
+override_dh_strip:

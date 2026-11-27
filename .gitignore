@@ -1,0 +1,13 @@
+# Upstream payload, fetched and verified by debian/orig-source.sh rather than
+# committed.
+/yq_linux_amd64
+/yq.1
+
+# debhelper build products
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/staged/
+/debian/yq-go/
+/debian/*.substvars
+/debian/*.debhelper.log

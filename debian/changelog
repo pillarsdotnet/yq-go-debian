@@ -1,0 +1,11 @@
+yq-go (4.54.3-1) unstable; urgency=medium
+
+  * Independent packaging of the upstream release binary.
+  * Named yq-go rather than yq: the archive's "yq" is Kislyuk's Python jq
+    wrapper, a different program. Conflicts and Replaces are bounded at
+    version 4, which is what separates the two upstreams today.
+  * Verify the tarball against upstream's published SHA-256, located by
+    deriving its column from checksums_hashes_order rather than assuming it.
+  * Ship upstream's own manual page and generated shell completions.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Thu, 26 Nov 2026 20:55:00 -0500
