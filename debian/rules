@@ -1,32 +1,34 @@
 #!/usr/bin/make -f
 #
-# A binary repack. yq is Go, and the published binary is statically linked, so
-# this packages that rather than rebuilding it.
+# Built from upstream's source with Go's own toolchain, entirely offline: the
+# source, every dependency (vendor/) and the toolchain (go/) arrive as the orig
+# tarball and its components, fetched and verified against Go's checksum
+# database by debian/orig-source.sh, which also says why this is no longer a
+# repack of upstream's binary.
 #
-# SIMPLER THAN THE OTHER REPACKS IN THIS ESTATE IN ONE RESPECT: upstream ships
-# its own manual page, written in the source tree and rendered with pandoc -
-# 20,938 lines of it - inside the same tarball as the binary. So unlike ruff,
-# jujutsu and uv there is no help2man step here, and no Build-Depends on it.
-# An upstream-authored page beats a generated one; the generator exists for
-# upstreams that ship nothing.
+# UPSTREAM'S MANUAL PAGE IS STILL USED - 20,938 lines rendered with pandoc,
+# shipped as a separate release asset and fetched as the man/ component. An
+# upstream-authored page beats a generated one, so there is no help2man step.
 #
-# UPSTREAM'S CHECKSUM FILE IS AN UNUSUAL SHAPE, and this is the fourth distinct
-# one across this estate's packaging. "checksums" carries 31 hashes per file on
-# one line - CRC32, MD4, MD5, SHA1, TIGER, TTH, BTIH, ED2K, AICH, WHIRLPOOL and
-# on through BLAKE2B - and the column order lives in a SEPARATE asset,
-# "checksums_hashes_order". So "sha256sum --check" cannot read it at all, and
-# the SHA-256 column has to be located rather than assumed. Today it is the
-# 18th hash, hence field 19, but debian/orig-source.sh derives that from the
-# order file instead of hardcoding it, which is what upstream's own
-# extract-checksum.sh does too.
-#
-# debian/upstream/checksums therefore holds upstream's SHA-256 for the tarball,
-# extracted into the ordinary format, and debian/upstream/binary-sha256 holds
-# the binary's own sum so the build has something to check after dpkg-source
-# has unpacked the orig.
+# UPSTREAM'S CHECKSUM FILE IS AN UNUSUAL SHAPE: "checksums" carries 31 hashes
+# per file on one line, and the column order lives in a SEPARATE asset,
+# "checksums_hashes_order". debian/orig-source.sh locates the SHA-256 column
+# from the order file rather than assuming it, and keeps the extracted sum of
+# the manual page in debian/upstream/checksums. The Go modules' own sums, as
+# the checksum database gave them, are in debian/upstream/go-sums.
 
 include /usr/share/dpkg/architecture.mk
 include /usr/share/dpkg/pkg-info.mk
+
+# The toolchain from the go/ component, never the host's, and nothing fetched.
+export GOROOT := $(CURDIR)/go
+export PATH := $(GOROOT)/bin:$(PATH)
+export GOTOOLCHAIN := local
+export GOPROXY := off
+export GOFLAGS := -mod=vendor -trimpath -buildvcs=false
+export CGO_ENABLED := 0
+export GOCACHE := $(CURDIR)/debian/gocache
+export GOPATH := $(CURDIR)/debian/gopath
 
 %:
 	dh $@
@@ -34,11 +36,10 @@ include /usr/share/dpkg/pkg-info.mk
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	sha256sum --check --strict debian/upstream/binary-sha256
+	go version
 	mkdir -p debian/staged
-	# Installed as "yq": upstream names the artifact for its target triple,
-	# which is not a command anybody wants to type.
-	install -m 0755 yq_linux_amd64 debian/staged/yq
+	# -s -w as upstream's release build; the version is in the source.
+	go build -ldflags='-s -w' -o debian/staged/yq .
 	for shell in bash zsh fish; do \
 	    ./debian/staged/yq shell-completion $$shell \
 	        > debian/staged/yq.$$shell; \
@@ -48,7 +49,7 @@ override_dh_auto_build:
 	# section whatis(1) cannot parse, so "apropos yq" finds nothing. See
 	# debian/fix-manpage.sh, which also explains why it is a script and not
 	# a line here.
-	./debian/fix-manpage.sh yq.1 debian/staged/yq.1
+	./debian/fix-manpage.sh man/yq.1 debian/staged/yq.1
 
 override_dh_auto_install:
 	install -D -m 0755 debian/staged/yq debian/yq-go/usr/bin/yq
@@ -76,13 +77,16 @@ override_dh_auto_test:
 	    = '{"b":1,"c":"two"}' \
 	    || { echo "yq did not round-trip YAML to JSON" >&2; exit 1; }
 
+# Not dh_auto_clean: it would run upstream's Makefile, whose clean target is
+# for a development tree and not this one.
 override_dh_auto_clean:
-	dh_auto_clean
-	$(RM) -r debian/staged
+	$(RM) -r debian/staged debian/gocache debian/gopath
 
 # Statically linked: nothing dynamic to scan, and leaving this on would leave
 # ${shlibs:Depends} unresolved and emit an empty Depends field.
 override_dh_shlibdeps:
 
-# Upstream ships it stripped already - measured, "file" reports "stripped".
+# Built with -s -w, so there is nothing left to strip or compress.
 override_dh_strip:
+
+override_dh_dwz:

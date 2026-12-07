@@ -4,6 +4,10 @@ Priority: optional
 Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
+# For debian/orig-source.sh, which fetches the source, the dependencies and
+# the Go release the build uses through Go's checksum database. The build
+# itself uses that release, from the go/ component, not this one.
+ golang-go,
 Standards-Version: 4.7.0
 Homepage: https://github.com/mikefarah/yq
 Rules-Requires-Root: no

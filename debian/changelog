@@ -1,3 +1,13 @@
+yq-go (4.54.3-2) unstable; urgency=medium
+
+  * Build from upstream's source with Go 1.27.4 instead of repackaging
+    upstream's binary, whose Go 1.27.3 standard library has
+    CVE-2026-97054 (net/http). Neither Ubuntu series carries a fixed Go,
+    so the toolchain is Go's own release, fetched with the source and
+    dependencies through Go's checksum database.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Mon, 07 Dec 2026 17:08:02 -0500
+
 yq-go (4.54.3-1) unstable; urgency=medium
 
   * Independent packaging of the upstream release binary.

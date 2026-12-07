@@ -1,7 +1,29 @@
 # yq-go-debian
 
 Independent Debian packaging for [mikefarah/yq](https://github.com/mikefarah/yq),
-the Go YAML/JSON/XML processor.
+the Go YAML/JSON/XML processor, **built from upstream's source with Go's own
+toolchain**.
+
+## Why it is built from source
+
+Upstream's release binary carries the Go standard library it was built with,
+and the one that shipped 4.54.3 was built with Go 1.27.3, which has
+CVE-2026-97054 in `net/http`. The scan that gates publishing refuses it. Neither
+Ubuntu series carries a fixed Go — 26.04 has 1.26.8, 26.10 has 1.27.1, and the
+fix is in 1.26.11 and 1.27.4 — so the build uses Go's own release, pinned as
+`GO_VERSION` in `debian/orig-source.sh`.
+
+`debian/orig-source.sh` fetches upstream's source, every dependency and the
+toolchain through **Go's checksum database**, `sum.golang.org`: an append-only
+public log, a far stronger check than a sum fetched from the same place as the
+file. The toolchain is published there as the module `golang.org/toolchain`,
+which is how `go` itself switches versions. They arrive as the orig tarball
+and three components — `vendor/`, `go/` and `man/` — so `dpkg-buildpackage`
+builds offline. The sums the log gave are kept in `debian/upstream/go-sums`.
+
+`golang-go` is in `Build-Depends` only so that the fetch has a `go` to start
+from; any version from 1.21 on can fetch and verify a newer one. The build
+itself never uses it.
 
 ## Why the package is called yq-go
 
@@ -30,8 +52,10 @@ working and these fields need revisiting.
 
 ## Upstream's checksum file needs decoding first
 
-This is the fourth distinct checksum shape across this estate's packaging.
-`checksums` is **not** a sha256sum-format file — each line is a filename
+The manual page is not in the source — upstream renders it with `pandoc` at
+release time — so it is fetched as a release asset and checked against
+upstream's published SHA-256. That is the fourth distinct checksum shape
+across this estate's packaging. `checksums` is **not** a sha256sum-format file — each line is a filename
 followed by **31 hashes** (CRC32, MD4, MD5, SHA1, TIGER, TTH, BTIH, ED2K, AICH,
 WHIRLPOOL, … BLAKE2B), and the column order is published _separately_ in
 `checksums_hashes_order`.
@@ -64,9 +88,8 @@ Worth reporting upstream.
 ## Building
 
 ```sh
-./debian/orig-source.sh 4.54.3   # fetch, decode checksums, verify
-sha256sum yq_linux_amd64 > debian/upstream/binary-sha256   # after unpacking
-dpkg-buildpackage -us -uc -b
+./debian/orig-source.sh 4.54.3   # fetch and verify source, vendor/, go/, man/
+dpkg-buildpackage -us -uc -b     # after unpacking the orig and its components
 ```
 
 ## Tracking upstream
