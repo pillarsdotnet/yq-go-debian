@@ -1,29 +1,47 @@
 # yq-go-debian
 
 Independent Debian packaging for [mikefarah/yq](https://github.com/mikefarah/yq),
-the Go YAML/JSON/XML processor, **built from upstream's source with Go's own
-toolchain**.
+the Go YAML/JSON/XML processor, **built from upstream's source with a packaged
+Go toolchain**.
 
 ## Why it is built from source
 
 Upstream's release binary carries the Go standard library it was built with,
 and the one that shipped 4.54.3 was built with Go 1.27.3, which has
 CVE-2026-97054 in `net/http`. The scan that gates publishing refuses it. Neither
-Ubuntu series carries a fixed Go — 26.04 has 1.26.8, 26.10 has 1.27.1, and the
-fix is in 1.26.11 and 1.27.4 — so the build uses Go's own release, pinned as
-`GO_VERSION` in `debian/orig-source.sh`.
+Ubuntu series carries a fixed Go — 26.04 has 1.26.x, 26.10 has 1.27.1, and the
+fix is in 1.26.11 and 1.27.4 — so the toolchain comes from this estate's own
+registry, as the `golang-1.27` package built by `golang-toolchain`, which
+`roles/sources` already references on the fleet.
 
-`debian/orig-source.sh` fetches upstream's source, every dependency and the
-toolchain through **Go's checksum database**, `sum.golang.org`: an append-only
-public log, a far stronger check than a sum fetched from the same place as the
-file. The toolchain is published there as the module `golang.org/toolchain`,
-which is how `go` itself switches versions. They arrive as the orig tarball
-and three components — `vendor/`, `go/` and `man/` — so `dpkg-buildpackage`
-builds offline. The sums the log gave are kept in `debian/upstream/go-sums`.
+That PPA was tried first and is why `golang-toolchain` exists.
+[`ppa:longsleep/golang-backports`](https://launchpad.net/~longsleep/+archive/ubuntu/golang-backports)
+carried 1.27.4 for both series on 2026-12-09; six advisories landed against
+1.27.4 two days later and it still carried 1.27.4 for every suite it serves,
+so nothing reachable from apt could build this package into something the
+publish gate would accept.
 
-`golang-go` is in `Build-Depends` only so that the fetch has a `go` to start
-from; any version from 1.21 on can fetch and verify a newer one. The build
-itself never uses it.
+`debian/orig-source.sh` fetches upstream's source and every dependency through
+**Go's checksum database**, `sum.golang.org`: an append-only public log, a far
+stronger check than a sum fetched from the same place as the file. They arrive
+as the orig tarball and two components — `vendor/` and `man/` — so
+`dpkg-buildpackage` builds offline. The sums the log gave are kept in
+`debian/upstream/go-sums`.
+
+**The toolchain is no longer verified that way, and that is a trade worth
+naming.** It used to be fetched as the `golang.org/toolchain` module and
+checked against the same log; it is now an `apt` package, so the log is
+replaced by a signature made by the same hand that serves the file. The reason
+is that every build requisite should come from a repository this estate already
+references. If that PPA ever lags Go's releases or ships a toolchain the scan
+refuses, the answer is to build and publish the toolchain to
+`forgejo.bobbalisa.org` instead.
+
+`golang-1.27` in `Build-Depends` **is** the toolchain, and naming it there is
+the only place the version is chosen: `debian/rules` and
+`debian/orig-source.sh` both read it back from that line, and
+`.forgejo/build-check` configures the PPA in the build container keyed off the
+same name.
 
 ## Why the package is called yq-go
 

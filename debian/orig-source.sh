@@ -4,7 +4,6 @@
 #
 #   yq-go_<v>.orig.tar.gz         upstream's source, as a Go module
 #   yq-go_<v>.orig-vendor.tar.gz  every dependency, from "go mod vendor"
-#   yq-go_<v>.orig-go.tar.gz      the Go toolchain the build uses
 #   yq-go_<v>.orig-man.tar.gz     upstream's manual page
 #
 # BUILT FROM SOURCE, NOT REPACKAGED, because upstream's binary carries the Go
@@ -12,15 +11,37 @@
 # built with a Go that has a published vulnerability (CVE-2026-97054, net/http).
 # The scan in .forgejo/build-check refuses it, and rightly. Neither Ubuntu
 # series carries a fixed Go: 26.04 has 1.26.8, 26.10 has 1.27.1, and the fix is
-# in 1.26.11 and 1.27.4. So the toolchain is Go's own release, fetched here.
+# in 1.26.11 and 1.27.4. So the toolchain is an apt package from this estate's
+# own registry, built by the golang-toolchain repository, which carries 1.27.5
+# - the advisories against 1.27.4 having followed two days behind it.
 #
-# THE SOURCE, THE DEPENDENCIES AND THE TOOLCHAIN ARE ALL VERIFIED BY GO'S
-# CHECKSUM DATABASE, sum.golang.org, which is an append-only public log - a
-# much stronger check than a sum fetched from the same place as the file it
-# covers. The toolchain is published there as the module golang.org/toolchain,
-# which is how "go" itself switches versions. That is why the host running this
-# needs a "go" (golang-go, in Build-Depends for that reason): any version from
-# 1.21 on can fetch and verify a newer one.
+# THE SOURCE AND THE DEPENDENCIES ARE VERIFIED BY GO'S CHECKSUM DATABASE,
+# sum.golang.org, which is an append-only public log - a much stronger check
+# than a sum fetched from the same place as the file it covers.
+#
+# THE TOOLCHAIN IS VERIFIED THE SAME WAY, SOMEWHERE ELSE. It used to be
+# fetched here as the golang.org/toolchain module and checked against that
+# same log. It is now an apt package from this estate's own registry, built by
+# the golang-toolchain repository, which fetches that very module and checks
+# it against that very log before packaging it. So the transparency log still
+# covers these bytes; the verification happens once, there, instead of during
+# every build here, and this build needs no network for it.
+#
+# AN EXTERNAL REPOSITORY WAS TRIED FIRST, which is the standing preference and
+# was the right order. ppa:longsleep/golang-backports carried 1.27.4 for both
+# series on 2026-12-09, against an archive on 1.27.1, and this package was
+# converted to take it from there. Six advisories landed against 1.27.4 two
+# days later - CVE-2026-97044, -97047, -97048, -97049, -97050 and -97053, all
+# fixed in 1.27.5 - that PPA still carried 1.27.4 for every suite it serves,
+# and nothing reachable from apt could build this package into something
+# publishable. That is the whole argument for an in-house toolchain, and it
+# took two days to make itself.
+#
+# WHAT IT COSTS, named here rather than discovered later: a Go security
+# release now has to be packaged and published in golang-toolchain before this
+# package can be rebuilt against it. A build-time fetch needed only a version
+# bump in this file. The weekly build and debian/watch in that repository
+# exist so the lag is a red run rather than silence.
 #
 # The manual page is not in the module - upstream renders it with pandoc at
 # release time - so it is fetched as a release asset and checked against
@@ -30,10 +51,6 @@
 # that file rather than hardcoded, as upstream's own extract-checksum.sh does.
 set -euo pipefail
 
-# Raise this when Go publishes a fix the scan asks for; it is independent of
-# the yq version.
-GO_VERSION=1.27.4
-
 version="${1:?usage: $0 <upstream-version>}"
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../.."
@@ -41,8 +58,29 @@ module="github.com/mikefarah/yq/v4"
 work="$(mktemp -d)"
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 
+# WHICH GO, read from debian/control rather than written out here, so the
+# toolchain is declared in one place only: apt installs what Build-Depends
+# names, this uses what apt installed, and debian/rules reads the same line the
+# same way. Ubuntu's versioned golang packages install outside PATH, under
+# /usr/lib/go-<x.y>/bin, so the directory has to be named rather than found.
+golang_pkg="$(grep -oE '\bgolang-1\.[0-9]+' "$here/control" | head -1 || true)"
+if [ -z "$golang_pkg" ]; then
+    echo "FATAL: debian/control's Build-Depends names no golang-1.<x>, so this" >&2
+    echo "script cannot tell which toolchain apt was asked for." >&2
+    exit 1
+fi
+GOROOT="/usr/lib/go-${golang_pkg#golang-}"
+if [ ! -x "$GOROOT/bin/go" ]; then
+    echo "FATAL: ${golang_pkg} is not installed - no ${GOROOT}/bin/go." >&2
+    echo "Install this package's build dependencies first." >&2
+    exit 1
+fi
+export GOROOT
+export PATH="$GOROOT/bin:$PATH"
+go version >&2
+
 export GOPATH="$work/gopath" GOMODCACHE="$work/gopath/pkg/mod"
-export GOFLAGS=-modcacherw GOTOOLCHAIN="go${GO_VERSION}"
+export GOFLAGS=-modcacherw GOTOOLCHAIN=local
 export GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 export SOURCE_DATE_EPOCH
 SOURCE_DATE_EPOCH="$(dpkg-parsechangelog -l "$here/changelog" -STimestamp)"
@@ -58,13 +96,10 @@ moddir() { # <module@version> -> its verified directory in the module cache
 }
 
 mkdir -p "$here/upstream"
-echo "fetching ${module}@v${version} and Go ${GO_VERSION}" >&2
+echo "fetching ${module}@v${version}" >&2
 cp -r "$(moddir "${module}@v${version}")" "$work/yq-${version}"
-cp -r "$(moddir "golang.org/toolchain@v0.0.1-go${GO_VERSION}.linux-amd64")" \
-    "$work/go"
-chmod -R u+w "$work/yq-${version}" "$work/go"
-go mod download -json "${module}@v${version}" \
-    "golang.org/toolchain@v0.0.1-go${GO_VERSION}.linux-amd64" |
+chmod -R u+w "$work/yq-${version}"
+go mod download -json "${module}@v${version}" |
     sed -n 's/^\t"\(Path\|Version\|Sum\)": "\(.*\)",$/\2/p' |
     paste - - - > "$here/upstream/go-sums"
 
@@ -98,5 +133,4 @@ test -f "$work/man/yq.1" || { echo "REFUSING: no yq.1 in the man page asset." >&
 
 pack "yq-${version}" "$out/yq-go_${version}.orig.tar.gz"
 pack vendor "$out/yq-go_${version}.orig-vendor.tar.gz"
-pack go "$out/yq-go_${version}.orig-go.tar.gz"
 pack man "$out/yq-go_${version}.orig-man.tar.gz"

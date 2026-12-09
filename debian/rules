@@ -1,10 +1,20 @@
 #!/usr/bin/make -f
 #
-# Built from upstream's source with Go's own toolchain, entirely offline: the
-# source, every dependency (vendor/) and the toolchain (go/) arrive as the orig
-# tarball and its components, fetched and verified against Go's checksum
-# database by debian/orig-source.sh, which also says why this is no longer a
-# repack of upstream's binary.
+# Built from upstream's source entirely offline: the source and every
+# dependency (vendor/) arrive as the orig tarball and its components, fetched
+# and verified against Go's checksum database by debian/orig-source.sh, which
+# also says why this is no longer a repack of upstream's binary.
+#
+# THE TOOLCHAIN IS AN APT PACKAGE, from this estate's own registry, which
+# roles/sources already references on the fleet and .forgejo/build-check
+# configures inside the build container when debian/control asks for it. It
+# replaces the golang.org/toolchain module this used to fetch for itself - the
+# same module, still verified against sum.golang.org, but now once in the
+# golang-toolchain repository rather than during every build here. See
+# debian/orig-source.sh for what that moves and what it costs.
+# Which Go is read from debian/control, so the version is declared in one
+# place; ":=" because this shells out, and a recursive variable would re-run
+# grep at every reference.
 #
 # UPSTREAM'S MANUAL PAGE IS STILL USED - 20,938 lines rendered with pandoc,
 # shipped as a separate release asset and fetched as the man/ component. An
@@ -20,8 +30,10 @@
 include /usr/share/dpkg/architecture.mk
 include /usr/share/dpkg/pkg-info.mk
 
-# The toolchain from the go/ component, never the host's, and nothing fetched.
-export GOROOT := $(CURDIR)/go
+# Never the host's default Go either: GOTOOLCHAIN=local and GOPROXY=off below
+# see to that.
+GO_MM := $(shell grep -oE '\bgolang-1\.[0-9]+' debian/control | head -1 | sed 's/^golang-//')
+export GOROOT := /usr/lib/go-$(GO_MM)
 export PATH := $(GOROOT)/bin:$(PATH)
 export GOTOOLCHAIN := local
 export GOPROXY := off

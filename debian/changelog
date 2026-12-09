@@ -1,3 +1,17 @@
+yq-go (4.54.3-3) unstable; urgency=medium
+
+  * Take the Go toolchain from this estate's own registry, as the
+    golang-1.27 package built by the golang-toolchain repository, rather
+    than fetching the golang.org/toolchain module during the build. Every
+    build requisite is then an apt package, and the module is still
+    verified against sum.golang.org where it is packaged.
+  * An external repository was tried first and could not serve:
+    ppa:longsleep/golang-backports carries 1.27.4 for every suite, and six
+    advisories were published against 1.27.4 on 2026-12-08 (CVE-2026-97044,
+    -97047, -97048, -97049, -97050, -97053), all fixed in 1.27.5.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Wed, 09 Dec 2026 12:47:48 -0500
+
 yq-go (4.54.3-2) unstable; urgency=medium
 
   * Build from upstream's source with Go 1.27.4 instead of repackaging
