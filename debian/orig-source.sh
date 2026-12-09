@@ -3,7 +3,10 @@
 # three components, so dpkg-buildpackage builds offline:
 #
 #   yq-go_<v>.orig.tar.gz         upstream's source, as a Go module
-#   yq-go_<v>.orig-vendor.tar.gz  every dependency, from "go mod vendor"
+#   yq-go_<v>.orig-vendor.tar.gz  every dependency, from "go mod vendor",
+#                                 made from the PATCHED go.mod so it matches
+#                                 what the build resolves once dpkg-source
+#                                 has applied debian/patches
 #   yq-go_<v>.orig-man.tar.gz     upstream's manual page
 #
 # BUILT FROM SOURCE, NOT REPACKAGED, because upstream's binary carries the Go
@@ -103,8 +106,25 @@ go mod download -json "${module}@v${version}" |
     sed -n 's/^\t"\(Path\|Version\|Sum\)": "\(.*\)",$/\2/p' |
     paste - - - > "$here/upstream/go-sums"
 
-echo "vendoring dependencies" >&2
-(cd "$work/yq-${version}" && go mod vendor && mv vendor "$work/vendor")
+echo "vendoring dependencies against the patched go.mod" >&2
+# A COPY IS PATCHED, AND THE TREE THAT BECOMES THE ORIG TARBALL IS NOT. The
+# orig has to stay exactly as the module proxy served it, so the sums recorded
+# in debian/upstream/go-sums still describe it and so dpkg-source can apply
+# debian/patches at build time. The vendor component, though, has to match
+# what the build actually resolves - which is the patched go.mod - because
+# "go build -mod=vendor" holds vendor/modules.txt and go.mod to each other and
+# fails when they disagree.
+#
+# Vendoring from the unpatched tree would ship the very version the patch
+# exists to replace, and the vulnerability it carries with it.
+cp -r "$work/yq-${version}" "$work/patched"
+while read -r patch; do
+    case "$patch" in ''|'#'*) continue ;; esac
+    patch -d "$work/patched" -p1 --quiet < "$here/patches/$patch"
+done < "$here/patches/series"
+# go mod verify first, so a raised requirement whose sum does not match the
+# checksum database fails here rather than in a build log.
+(cd "$work/patched" && go mod verify && go mod vendor && mv vendor "$work/vendor")
 
 echo "fetching the manual page" >&2
 base="https://github.com/mikefarah/yq/releases/download/v${version}"

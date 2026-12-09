@@ -9,7 +9,11 @@ yq-go (4.54.3-3) unstable; urgency=medium
     ppa:longsleep/golang-backports carries 1.27.4 for every suite, and six
     advisories were published against 1.27.4 on 2026-12-08 (CVE-2026-97044,
     -97047, -97048, -97049, -97050, -97053), all fixed in 1.27.5.
-
+  * Raise golang.org/x/net to 0.64.0 for CVE-2026-97044 and CVE-2026-97047,
+    two denial-of-service fixes, which 4.54.3 requires at 0.62.0. The same
+    two advisories reached lazyjira the same way, through an indirect
+    requirement neither project names for itself. See
+    debian/patches/raise-x-net.patch.
  -- Robert August Vincent II <pillarsdotnet@gmail.com>  Wed, 09 Dec 2026 12:47:48 -0500
 
 yq-go (4.54.3-2) unstable; urgency=medium
