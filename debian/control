@@ -25,7 +25,7 @@ Build-Depends:
 Standards-Version: 4.7.4
 Homepage: https://github.com/mikefarah/yq
 Rules-Requires-Root: no
-Vcs-Git: ssh://forgejo@forgejo.bobbalisa.org:65432/pillarsdotnet/yq-go-debian.git
+Vcs-Git: https://forgejo.bobbalisa.org/pillarsdotnet/yq-go-debian.git
 Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/yq-go-debian
 
 # NAMED yq-go AND NOT yq, DELIBERATELY, because "yq" already means something
