@@ -3,6 +3,26 @@ version=4
 # debian/orig-source.sh. uscan cannot read upstream's checksum file, which
 # carries 31 hashes per line with the column order in a separate asset. Use
 # "uscan --report" to learn there is a new version.
-opts="filenamemangle=s%.*/v?([\d.]+)/yq_linux_amd64\.tar\.gz%yq-go-$1.tar.gz%" \
-  https://github.com/mikefarah/yq/releases \
-  (?:.*?/)?v?([\d.]+)/yq_linux_amd64\.tar\.gz debian uupdate
+#
+# IT WATCHES THE API, NOT THE RELEASES PAGE, AND THAT IS NOT A STYLE CHOICE.
+# Until 2026-12-22 this watched https://github.com/mikefarah/yq/releases and
+# matched the asset filename on it. GitHub no longer writes asset names into
+# that page: each release's file list arrives separately, from
+# /releases/expanded_assets/<tag>, so a scraper sees none of them. Measured
+# that day: zero occurrences of "yq_linux_amd64.tar.gz" in the page's HTML
+# against three in the expanded_assets fragment for v4.55.1. uscan reported
+# "In debian/watch no matching files for watch source", which reads like
+# upstream withdrew the asset and actually meant the notifier had gone blind -
+# silently, while 4.55.1 came out. The API lists assets as data and cannot
+# quietly stop.
+#
+# This release carries 59 assets, which is probably why the page collapses
+# them where a release with a handful still shows them inline. Do not take a
+# sibling package's scraping of /releases as proof the approach is sound.
+#
+# The version is captured from THE TAG in the download URL, because
+# searchmode=plain matches against raw JSON where an unbounded ".*?" will run
+# from one release's asset to another's and report a URL stitched out of two.
+opts="searchmode=plain,filenamemangle=s%.*/v([\d.]+)/yq_linux_amd64\.tar\.gz%yq-go-$1.tar.gz%" \
+  https://api.github.com/repos/mikefarah/yq/releases \
+  https://github\.com/mikefarah/yq/releases/download/v([\d.]+)/yq_linux_amd64\.tar\.gz debian uupdate
