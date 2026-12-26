@@ -25,8 +25,8 @@ Build-Depends:
 Standards-Version: 4.7.4
 Homepage: https://github.com/mikefarah/yq
 Rules-Requires-Root: no
-Vcs-Git: https://forgejo.bobbalisa.org/pillarsdotnet/yq-go-debian.git
-Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/yq-go-debian
+Vcs-Git: https://github.com/pillarsdotnet/yq-go-debian.git
+Vcs-Browser: https://github.com/pillarsdotnet/yq-go-debian
 
 # NAMED yq-go AND NOT yq, DELIBERATELY, because "yq" already means something
 # else here. Ubuntu's own "yq" package is Andrey Kislyuk's Python wrapper
