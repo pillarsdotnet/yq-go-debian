@@ -1,3 +1,9 @@
+yq-go (4.55.1-1) unstable; urgency=medium
+
+  * New upstream release 4.55.1.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Tue, 29 Dec 2026 21:48:55 -0500
+
 yq-go (4.54.3-3) unstable; urgency=medium
 
   * Take the Go toolchain from this estate's own registry, as the
